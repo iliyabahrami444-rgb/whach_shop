@@ -19,7 +19,11 @@
 let products = [], cart = JSON.parse(localStorage.getItem("cart") || "{}");
 async function load(){
   const {data, error} = await sb.from("products").select("*").order("created_at", {ascending:false});
-  if (error) { grid.innerHTML = '<p class="msg">محصولات بارگذاری نشد. تنظیمات config.js را بررسی کنید.</p>'; return; }
+  if (error) {
+  console.error("Supabase Error:", error);
+  grid.innerHTML = '<p class="msg">خطای دیتابیس: ' + esc(error.message) + '</p>';
+  return;
+}
   products = data;
   const brands = [...new Set(data.map(p => p.brand).filter(Boolean))];
   brandSel.innerHTML = '<option value="">همه‌ی برندها</option>' + brands.map(b => `<option>${esc(b)}</option>`).join("");
