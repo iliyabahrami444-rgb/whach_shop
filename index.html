@@ -32,7 +32,7 @@ async function load(){
 function render(){
   const q = search.value.trim().toLowerCase(), b = brandSel.value;
   const list = products.filter(p => (!b || p.brand === b) && (!q || (p.name + " " + (p.brand||"")).toLowerCase().includes(q)));
-  grid.innerHTML = list.length ? list.map(p => `<article class="card"><img src="${img(p.image_url)}" alt="${esc(p.name)}" loading="lazy">
+  grid.innerHTML = list.length ? list.map(p => `<article class="card" style="cursor:pointer" onclick="if(!event.target.dataset.add)location.href='product.html?id=${p.id}'"><img src="${img(p.image_url)}" alt="${esc(p.name)}" loading="lazy">
   <div class="body"><span class="brand">${esc(p.brand)}</span><h3>${esc(p.name)}</h3><p class="desc">${esc(p.description)}</p>
   <div class="row"><strong>${toman(p.price)}</strong>${p.stock > 0 ? `<button data-add="${p.id}">افزودن</button>` : '<span class="out">ناموجود</span>'}</div></div></article>`).join("")
   : '<p class="msg">ساعتی پیدا نشد.</p>';
