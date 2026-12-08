@@ -1,0 +1,105 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>پنل مدیریت</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><h1>پنل <span>مدیریت</span></h1><button id="logout" class="ghost" hidden>خروج</button></header>
+<main>
+<form id="login" class="panel" style="max-width:380px;margin:auto"><h2 style="margin:0">ورود مدیر</h2>
+<input name="email" type="email" placeholder="ایمیل" required><input name="password" type="password" placeholder="رمز عبور" required>
+<button>ورود</button><p id="loginMsg" class="out"></p></form>
+<div id="app" hidden>
+<div class="tabs"><button id="tP">محصولات</button><button id="tO" class="ghost">سفارش‌ها</button></div>
+<section id="secP">
+<form id="pForm" class="panel"><h2 id="fTitle" style="margin:0">افزودن ساعت</h2>
+<input name="id" type="hidden">
+<label>نام مدل<input name="name" required></label>
+<label>برند<input name="brand"></label>
+<label>قیمت (تومان)<input name="price" type="number" min="0" required></label>
+<label>موجودی<input name="stock" type="number" min="0" value="1" required></label>
+<label>توضیحات<textarea name="description" rows="3"></textarea></label>
+<label>عکس<input name="image" type="file" accept="image/*"></label>
+<img id="preview" class="thumb" hidden alt="">
+<button id="saveBtn">ذخیره</button><button type="button" class="ghost" id="cancel" hidden>انصراف از ویرایش</button>
+<p id="pMsg"></p></form>
+<div id="pList" class="panel"></div></section>
+<section id="secO" hidden><div id="oList" class="panel"></div></section>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+let products = [], editImg = null;
+const STATUSES = ["جدید", "در حال ارسال", "تحویل شد", "لغو شد"];
+async function start(){
+  const {data} = await sb.auth.getSession();
+  const ok = !!data.session;
+  login.hidden = ok; app.hidden = !ok; logout.hidden = !ok;
+  if (ok) { loadProducts(); loadOrders(); }
+}
+login.onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(login));
+  const {error} = await sb.auth.signInWithPassword(f);
+  loginMsg.textContent = error ? "ایمیل یا رمز عبور اشتباه است." : "";
+  start();
+};
+logout.onclick = async () => { await sb.auth.signOut(); start(); };
+tP.onclick = () => tab(true); tO.onclick = () => tab(false);
+function tab(p){ secP.hidden = !p; secO.hidden = p; tP.className = p ? "" : "ghost"; tO.className = p ? "ghost" : ""; }
+
+async function loadProducts(){
+  const {data} = await sb.from("products").select("*").order("created_at", {ascending:false});
+  products = data || [];
+  pList.innerHTML = products.length ? products.map(p => `<div class="line"><img class="thumb" src="${img(p.image_url)}" alt="">
+  <span style="flex:1">${esc(p.name)}<br><small>${toman(p.price)} · موجودی ${Number(p.stock).toLocaleString("fa-IR")}</small></span>
+  <button class="ghost" data-edit="${p.id}">ویرایش</button><button class="danger" data-del="${p.id}">حذف</button></div>`).join("")
+  : '<p class="msg">هنوز ساعتی اضافه نشده. با فرم بالا اولین محصول را بسازید.</p>';
+}
+pList.onclick = async e => {
+  const {edit, del} = e.target.dataset;
+  if (edit) {
+    const p = products.find(x => x.id == edit);
+    for (const k of ["id","name","brand","price","stock","description"]) pForm[k].value = p[k] ?? "";
+    editImg = p.image_url; preview.src = img(p.image_url); preview.hidden = !p.image_url;
+    fTitle.textContent = "ویرایش ساعت"; cancel.hidden = false; pForm.scrollIntoView({behavior:"smooth"});
+  }
+  if (del && confirm("این محصول حذف شود؟")) { await sb.from("products").delete().eq("id", del); loadProducts(); }
+};
+cancel.onclick = resetForm;
+function resetForm(){ pForm.reset(); pForm.id.value = ""; editImg = null; preview.hidden = true; fTitle.textContent = "افزودن ساعت"; cancel.hidden = true; }
+pForm.onsubmit = async e => {
+  e.preventDefault(); saveBtn.disabled = true; pMsg.textContent = "در حال ذخیره…";
+  try {
+    let image_url = editImg;
+    const file = pForm.image.files[0];
+    if (file) {
+      const path = Date.now() + "-" + Math.random().toString(36).slice(2) + "." + file.name.split(".").pop();
+      const up = await sb.storage.from("watch-images").upload(path, file);
+      if (up.error) throw up.error;
+      image_url = sb.storage.from("watch-images").getPublicUrl(path).data.publicUrl;
+    }
+    const row = {name: pForm.name.value, brand: pForm.brand.value, price: +pForm.price.value,
+      stock: +pForm.stock.value, description: pForm.description.value, image_url};
+    const id = pForm.id.value;
+    const {error} = id ? await sb.from("products").update(row).eq("id", id) : await sb.from("products").insert(row);
+    if (error) throw error;
+    pMsg.textContent = id ? "تغییرات ذخیره شد." : "ساعت اضافه شد.";
+    resetForm(); loadProducts();
+  } catch (err) { pMsg.textContent = "ذخیره نشد: " + err.message; }
+  saveBtn.disabled = false;
+};
+
+async function loadOrders(){
+  const {data} = await sb.from("orders").select("*").order("created_at", {ascending:false});
+  oList.innerHTML = (data || []).length ? data.map(o => `<div class="line" style="align-items:flex-start">
+  <span style="flex:1"><strong>${esc(o.customer_name)}</strong> — ${esc(o.phone)}<br><small>${esc(o.address)}</small><br>
+  ${(o.items || []).map(i => esc(i.name) + " × " + Number(i.qty).toLocaleString("fa-IR")).join("، ")}<br>
+  <strong>${toman(o.total)}</strong> <small>${new Date(o.created_at).toLocaleString("fa-IR")}</small></span>
+  <select data-order="${o.id}" style="width:auto">${STATUSES.map(s => `<option ${s === o.status ? "selected" : ""}>${s}</option>`).join("")}</select></div>`).join("")
+  : '<p class="msg">هنوز سفارشی ثبت نشده.</p>';
+}
+oList.onchange = async e => {
+  const id = e.target.dataset.order;
+  if (id) await sb.from("orders").update({status: e.target.value}).eq("id", id);
+};
+start();
+</script></body></html>
