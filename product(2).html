@@ -1,0 +1,72 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>جزئیات ساعت</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.back{color:var(--ink);text-decoration:none}
+.prod{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+@media(max-width:760px){.prod{grid-template-columns:1fr}}
+.gal{border-radius:22px;overflow:hidden;border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.4);animation:rise .8s cubic-bezier(.2,.8,.2,1) backwards}
+.gal img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:rgba(255,255,255,.05);transition:transform .8s}
+.gal:hover img{transform:scale(1.12)}
+.info{display:grid;gap:12px;animation:rise .8s .15s cubic-bezier(.2,.8,.2,1) backwards}
+.info h2{margin:0;font-size:clamp(1.5rem,4vw,2.2rem);line-height:1.3}
+.price{font-size:1.7rem;font-weight:800;color:var(--gold2)}
+.full{color:var(--muted);white-space:pre-line;margin:6px 0 0}
+h3.sec{margin:34px 0 12px;font-size:1.25rem}
+.related{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+a.card{color:inherit;text-decoration:none}
+#addMsg a{color:var(--gold)}
+.thumbs{display:flex;gap:8px;margin-top:10px;overflow-x:auto}
+.thumbs img{width:66px;height:66px;flex:none;object-fit:cover;border-radius:16px;cursor:pointer;opacity:.55;border:1px solid var(--line);transition:.3s}
+.thumbs img.on,.thumbs img:hover{opacity:1;border-color:var(--gold)}
+.spec{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.spec:last-child{border:0}.spec span{color:var(--muted)}
+</style></head><body>
+<header><a class="back" href="./">→ بازگشت به فروشگاه</a><button id="cartBtn" onclick="location.href='./'">سبد خرید (<span id="count">۰</span>)</button></header>
+<main id="root"><p class="msg">در حال بارگذاری…</p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+const id = new URLSearchParams(location.search).get("id");
+let cart = JSON.parse(localStorage.getItem("cart") || "{}");
+const fa = n => Number(n).toLocaleString("fa-IR");
+const setCount = () => count.textContent = fa(Object.values(cart).reduce((a, b) => a + b, 0));
+setCount();
+
+async function load(){
+  const {data: p} = await sb.from("products").select("*").eq("id", id).maybeSingle();
+  if (!p) { root.innerHTML = '<p class="msg">این ساعت پیدا نشد.</p>'; return; }
+  document.title = p.name + " | فروشگاه ساعت";
+  const rel = p.brand ? (await sb.from("products").select("id,name,brand,price,image_url")
+    .eq("brand", p.brand).neq("id", id).limit(4)).data || [] : [];
+  const pics = [...new Set([p.image_url, ...(p.images || [])].filter(Boolean))];
+  const sp = [["جنسیت", p.gender], ["نوع موتور", p.movement], ["جنس بند", p.strap],
+    ["قطر بدنه", p.case_size ? fa(p.case_size) + " میلی‌متر" : ""], ["مقاومت در برابر آب", p.water_resistance]].filter(x => x[1]);
+
+  root.innerHTML = `<div class="prod">
+  <div><div class="gal"><img id="mainImg" src="${img(pics[0])}" alt="${esc(p.name)}"></div>${pics.length > 1 ? `<div class="thumbs">${pics.map((u, i) => `<img src="${img(u)}" data-src="${img(u)}" class="${i ? "" : "on"}" alt="">`).join("")}</div>` : ""}</div>
+  <div class="info"><span class="brand">${esc(p.brand)}</span><h2>${esc(p.name)}</h2>
+   <div class="price">${toman(p.price)}</div>
+   ${p.stock > 0 ? `<small>${p.stock <= 3 ? "فقط " + fa(p.stock) + " عدد مانده" : "موجود در انبار"}</small><button id="addBtn">افزودن به سبد خرید</button>` : '<span class="out">ناموجود</span>'}
+   <p id="addMsg" style="margin:0"></p>
+   ${sp.length ? `<div class="panel" style="margin:0"><strong>مشخصات فنی</strong>${sp.map(([k, v]) => `<div class="spec"><span>${k}</span><b>${esc(v)}</b></div>`).join("")}</div>` : ""}
+   <div class="panel" style="margin:0"><strong>درباره‌ی این ساعت</strong><p class="full">${esc(p.description) || "توضیحی ثبت نشده."}</p></div>
+  </div></div>
+  ${rel.length ? `<h3 class="sec">ساعت‌های مشابه</h3><div class="related">${rel.map(r => `<a class="card" href="product.html?id=${r.id}">
+   <img src="${img(r.image_url)}" alt="${esc(r.name)}" loading="lazy"><div class="body"><span class="brand">${esc(r.brand)}</span>
+   <h3>${esc(r.name)}</h3><strong>${toman(r.price)}</strong></div></a>`).join("")}</div>` : ""}`;
+
+  const th = document.querySelector(".thumbs");
+  if (th) th.onclick = e => { const u = e.target.dataset.src; if (!u) return;
+    mainImg.src = u; mainImg.animate([{opacity: 0, transform: "scale(1.04)"}, {opacity: 1, transform: "none"}], 400);
+    th.querySelectorAll("img").forEach(x => x.classList.toggle("on", x === e.target)); };
+  if (window.addBtn) addBtn.onclick = () => {
+    if ((cart[id] || 0) >= p.stock) { addMsg.textContent = "بیشتر از موجودی (" + fa(p.stock) + " عدد) نمی‌شود سفارش داد."; return; }
+    cart[id] = (cart[id] || 0) + 1; localStorage.setItem("cart", JSON.stringify(cart)); setCount();
+    addMsg.innerHTML = 'به سبد اضافه شد. <a href="./">تکمیل خرید</a>';
+  };
+}
+load();
+</script>
+<script src="intro.js"></script>
+</body></html>
